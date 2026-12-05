@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}Verification Result | WORKFLOW{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+
+        <div class="card shadow-sm">
+            <div class="card-body p-4 text-center">
+
+                {% if attempt.result == "passed" %}
+                <span class="badge bg-success fs-5 mb-3">
+                    <i class="bi bi-check2-circle me-1"></i> Verification Passed
+                </span>
+                <h4 class="fw-bold">Your identity has been verified</h4>
+                <p class="text-muted">
+                    Completed on
+                    {{ attempt.completed_at.strftime('%B %d, %Y at %I:%M %p') if attempt.completed_at }}
+                </p>
+                {% else %}
+                <span class="badge bg-danger fs-5 mb-3">Verification Failed</span>
+                {% endif %}
+
+                <hr>
+
+                <div class="row text-start">
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">Full Name</label>
+                        <h6>{{ attempt.extracted_full_name or 'Not read' }}</h6>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">Date of Birth</label>
+                        <h6>
+                            {{ attempt.extracted_date_of_birth or 'Not read' }}
+                            {% if age is not none %}<small class="text-muted">({{ age }} years old)</small>{% endif %}
+                        </h6>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">ID Type</label>
+                        <h6>{{ attempt.id_document_type }}</h6>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">ID Number</label>
+                        <h6>{{ attempt.extracted_id_number or 'Not read' }}</h6>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">Address</label>
+                        <h6>{{ attempt.extracted_address or 'Not read' }}</h6>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">ID Expiration</label>
+                        <h6>{{ attempt.extracted_expiration or 'Not read / N/A' }}</h6>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">Face Match Similarity</label>
+                        <h6>
+                            {% if attempt.face_score is not none %}
+                            {{ (attempt.face_score * 100) | round(1) }}%
+                            {% else %}N/A{% endif %}
+                        </h6>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">Result</label>
+                        <h6>
+                            {% if attempt.face_matched %}
+                            <span class="badge bg-success">Face matched ID photo</span>
+                            {% else %}
+                            <span class="badge bg-danger">Face did not match</span>
+                            {% endif %}
+                        </h6>
+                    </div>
+                </div>
+
+                <div class="row mt-2">
+                    <div class="col-md-6">
+                        <label class="text-muted small d-block mb-1">Uploaded ID</label>
+                        <img src="{{ url_for('verify.attempt_id_image', attempt_id=attempt.id) }}"
+                            class="img-fluid rounded border" style="max-height: 220px;" alt="Uploaded ID">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="text-muted small d-block mb-1">Captured Face</label>
+                        {% if attempt.face_photo %}
+                        <img src="{{ url_for('verify.attempt_face_image', attempt_id=attempt.id) }}"
+                            class="img-fluid rounded border" style="max-height: 220px;" alt="Captured face">
+                        {% else %}
+                        <p class="text-muted">No capture saved.</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-center gap-2 mt-4">
+                    <a href="{{ url_for('auth.dashboard') }}" class="btn btn-success">Back to Dashboard</a>
+                    {% if attempt.result != "passed" %}
+                    <a href="{{ url_for('verify.start') }}" class="btn btn-outline-secondary">Try Again</a>
+                    {% endif %}
+                </div>
+
+            </div>
+        </div>
+
+        <div class="alert alert-warning small mt-3">
+            <strong>Note:</strong> This verification result is based on OCR text
+            extraction and facial similarity only. It does not guarantee that
+            the presented ID is authentic or government-issued.
+        </div>
+
+    </div>
+</div>
+{% endblock %}

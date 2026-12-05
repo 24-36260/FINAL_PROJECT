@@ -1,0 +1,25 @@
+# Virtual environment
+Include/
+Lib/
+Scripts/
+pyvenv.cfg
+
+# Python
+__pycache__/
+*.pyc
+
+# Local database (created automatically at runtime)
+workflow.db
+
+# User-uploaded biometric images
+static/biometrics/
+static/verify/
+
+# Test / QA scratch files
+test_*.py
+qa_*.mjs
+
+# OS / editor junk
+Thumbs.db
+.DS_Store
+.vscode/

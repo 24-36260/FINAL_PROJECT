@@ -1,0 +1,551 @@
+{% extends "base.html" %}
+
+{% block title %}Identity Verification | WORKFLOW{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+
+        <div class="mb-4">
+            <h2 class="fw-bold">Identity Verification</h2>
+            <p class="text-muted mb-0">
+                Verify your identity in one flow: scan your valid ID, then match
+                your face against it.
+            </p>
+        </div>
+
+        {% if not ocr_ready %}
+        <div class="alert alert-danger">
+            <strong>ID scanning is unavailable on this server.</strong>
+            The Tesseract OCR engine is not installed. Please contact the administrator.
+        </div>
+        {% endif %}
+
+        {% if current_user.identity_verified %}
+
+        <!-- Already verified -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-body p-4 text-center">
+                <span class="badge bg-success fs-6 mb-3">Identity Verified</span>
+                <p class="mb-1">
+                    Verified on
+                    {{ current_user.identity_verified_at.strftime('%B %d, %Y') if current_user.identity_verified_at }}
+                </p>
+                <p class="text-muted mb-3">
+                    {{ current_user.identity_full_name }}
+                    &middot; ID No. {{ current_user.identity_id_number }}
+                </p>
+                <a href="{{ url_for('verify.start') }}" class="btn btn-outline-success">View Verification</a>
+            </div>
+        </div>
+
+        {% endif %}
+
+        <!-- ===== Progress steps (completed steps are clickable) ===== -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-body py-3">
+                <div class="d-flex justify-content-between text-center small">
+                    <div class="flex-fill" id="stepIndicator1">
+                        <i class="bi bi-1-circle-fill text-success"></i><br>
+                        <strong>1. Upload ID</strong>
+                    </div>
+                    <div class="flex-fill text-muted" id="stepIndicator2">
+                        <i class="bi bi-2-circle"></i><br>2. Face Capture
+                    </div>
+                    <div class="flex-fill text-muted" id="stepIndicator3">
+                        <i class="bi bi-3-circle"></i><br>3. Review Info
+                    </div>
+                    <div class="flex-fill text-muted" id="stepIndicator4">
+                        <i class="bi bi-4-circle"></i><br>4. Result
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== STEP 1: ID upload + scan ===== -->
+        <div class="card shadow-sm mb-4" id="step1Card">
+            <div class="card-header bg-light py-3">
+                <h5 class="mb-0">Step 1 &mdash; Upload and Scan your Valid ID</h5>
+            </div>
+            <div class="card-body p-4">
+
+                <div class="alert alert-info">
+                    <strong>Supported ID types:</strong>
+                    <ul class="mb-0 mt-2 small">
+                        {% for id_type in id_types %}
+                        <li>{{ id_type }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <form id="idForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <div class="mb-3">
+                        <label class="form-label">ID Type <span class="text-danger">*</span></label>
+                        <select name="id_type" class="form-select" required>
+                            <option value="">Select ID type</option>
+                            {% for id_type in id_types %}
+                            <option value="{{ id_type }}">{{ id_type }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">ID Image <span class="text-danger">*</span></label>
+                        <input type="file" name="id_document" id="idFile" class="form-control"
+                            accept=".png,.jpg,.jpeg,.webp" required>
+                        <div class="form-text small">
+                            Make sure the whole ID is visible, flat, and well-lit.
+                            The system will scan and extract your name, date of
+                            birth, ID number, and other details.
+                        </div>
+                    </div>
+
+                    <div id="idScanStatus" class="d-none alert mb-3"></div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-success" id="scanBtn">
+                            <span class="spinner-border spinner-border-sm d-none" id="scanSpinner"></span>
+                            Upload and Scan ID
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary d-none" id="idRetryBtn">
+                            Submit a New ID Image
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Scanned ID preview (shown after a successful scan) -->
+                <div class="d-none mt-3" id="idPreviewWrap">
+                    <img id="idPreview" class="img-fluid rounded border" style="max-height: 280px;"
+                        alt="Scanned ID">
+                    <div class="mt-3 d-none" id="step1BackWrap">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="step1BackBtn">
+                            <i class="bi bi-arrow-left me-1"></i> Back
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== STEP 2: face capture + match ===== -->
+        <div class="card shadow-sm mb-4 d-none" id="step2Card">
+            <div class="card-header bg-light py-3">
+                <h5 class="mb-0">Step 2 &mdash; Face Capture and Matching</h5>
+            </div>
+            <div class="card-body p-4">
+
+                <div class="alert alert-info">
+                    <strong>Capture instructions:</strong>
+                    <ul class="mb-0 mt-2 small">
+                        <li>Look straight at the camera.</li>
+                        <li>Look to the left, then to the right.</li>
+                        <li>Move closer to the camera, then slightly farther away.</li>
+                        <li>Ensure the entire face is visible.</li>
+                        <li>Maintain proper lighting during capture.</li>
+                    </ul>
+                </div>
+
+                <div class="text-center mb-3">
+                    <video id="video" autoplay playsinline class="rounded border"
+                        style="width: 100%; max-width: 480px; transform: scaleX(-1);"></video>
+                    <canvas id="canvas" class="d-none"></canvas>
+                </div>
+
+                <div id="faceStatus" class="d-none alert mb-3"></div>
+
+                <div class="d-flex justify-content-center gap-2 flex-wrap">
+                    <button type="button" id="startCamBtn" class="btn btn-outline-success">
+                        Start Camera
+                    </button>
+                    <button type="button" id="captureBtn" class="btn btn-success" disabled>
+                        Capture Face
+                    </button>
+                    <button type="button" id="faceRetryBtn" class="btn btn-outline-secondary d-none">
+                        Repeat Face Capture
+                    </button>
+                    <button type="button" id="step2BackBtn" class="btn btn-outline-secondary">
+                        <i class="bi bi-arrow-left me-1"></i> Back
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== STEP 3: review personal information ===== -->
+        <div class="card shadow-sm mb-4 d-none" id="step3Card">
+            <div class="card-header bg-light py-3">
+                <h5 class="mb-0">Step 3 &mdash; Review your Personal Information</h5>
+            </div>
+            <div class="card-body p-4">
+
+                <div class="alert alert-success">
+                    <i class="bi bi-check2-circle me-1"></i>
+                    Your ID was scanned and your face matched the ID photo.
+                    Please review the information extracted from your ID below,
+                    correct anything that was read incorrectly, then submit.
+                </div>
+
+                <form id="infoForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Full Name <span class="text-danger">*</span></label>
+                            <input type="text" name="full_name" id="infoName" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Date of Birth</label>
+                            <input type="text" name="date_of_birth" id="infoDob" class="form-control"
+                                placeholder="MM/DD/YYYY">
+                            <div class="form-text small">Age is calculated automatically.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">ID Number <span class="text-danger">*</span></label>
+                            <input type="text" name="id_number" id="infoIdNumber" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Age (calculated)</label>
+                            <input type="text" id="infoAge" class="form-control" readonly placeholder="—">
+                        </div>
+                        <div class="col-12 mb-3">
+                            <label class="form-label">Address</label>
+                            <textarea name="address" id="infoAddress" class="form-control" rows="2"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-success">Submit and Finish Verification</button>
+                        <button type="button" id="step3BackBtn" class="btn btn-outline-secondary">
+                            <i class="bi bi-arrow-left me-1"></i> Back
+                        </button>
+                        <a href="{{ url_for('verify.start') }}" class="btn btn-outline-danger">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {% if current_user.identity_verified %}
+        <!-- History -->
+        <div class="card shadow-sm">
+            <div class="card-header bg-light py-3">
+                <h5 class="mb-0">Verification Record</h5>
+            </div>
+            <div class="card-body p-4">
+                <p class="mb-1"><strong>ID Type:</strong> {{ current_user.id_document_type }}</p>
+                <p class="mb-1"><strong>ID Number:</strong> {{ current_user.identity_id_number }}</p>
+                <p class="mb-1"><strong>Full Name:</strong> {{ current_user.identity_full_name }}</p>
+                <p class="mb-1"><strong>Date of Birth:</strong> {{ current_user.identity_birth_date or 'Not read' }}</p>
+                <p class="mb-0"><strong>Address:</strong> {{ current_user.identity_address or 'Not read' }}</p>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="alert alert-warning small mt-4">
+            <strong>Limits of this verification:</strong> Successful OCR
+            extraction and facial matching do not guarantee that a
+            government-issued ID is authentic. Face matching compares facial
+            similarity only. Your ID and face images are stored only inside
+            this system and are visible only to you and administrators.
+            By continuing you consent to this use of your data.
+        </div>
+
+    </div>
+</div>
+
+<script>
+// ===== Wizard state =====
+const csrfToken = document.querySelector('#idForm input[name="csrf_token"]').value;
+let currentAttempt = null;
+
+const step1Card = document.getElementById("step1Card");
+const step2Card = document.getElementById("step2Card");
+const step3Card = document.getElementById("step3Card");
+const idForm = document.getElementById("idForm");
+const idScanStatus = document.getElementById("idScanStatus");
+const idRetryBtn = document.getElementById("idRetryBtn");
+const idPreviewWrap = document.getElementById("idPreviewWrap");
+const idPreview = document.getElementById("idPreview");
+const scanBtn = document.getElementById("scanBtn");
+const scanSpinner = document.getElementById("scanSpinner");
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const startCamBtn = document.getElementById("startCamBtn");
+const captureBtn = document.getElementById("captureBtn");
+const faceRetryBtn = document.getElementById("faceRetryBtn");
+const faceStatus = document.getElementById("faceStatus");
+
+const infoForm = document.getElementById("infoForm");
+const infoName = document.getElementById("infoName");
+const infoDob = document.getElementById("infoDob");
+const infoAddress = document.getElementById("infoAddress");
+const infoIdNumber = document.getElementById("infoIdNumber");
+const infoAge = document.getElementById("infoAge");
+
+let stream = null;
+
+function showStatus(node, kind, message) {
+    node.className = "alert mb-3 alert-" + kind;
+    node.textContent = message;
+    node.classList.remove("d-none");
+}
+
+// ===== Step navigation: back buttons + clickable completed steps =====
+// Which steps the user has completed (1 = ID scanned, 2 = face matched)
+let completedSteps = 0;   // 0, 1, 2, or 3
+
+function goToStep(n) {
+    step1Card.classList.add("d-none");
+    step2Card.classList.add("d-none");
+    step3Card.classList.add("d-none");
+    if (n === 1) step1Card.classList.remove("d-none");
+    if (n === 2) step2Card.classList.remove("d-none");
+    if (n === 3) step3Card.classList.remove("d-none");
+}
+
+// ===== Step data (icons/labels for the step strip) =====
+// (step strip rendering handled by refreshStepNav below)
+
+function goToStep(n) {
+    step1Card.classList.add("d-none");
+    step2Card.classList.add("d-none");
+    step3Card.classList.add("d-none");
+    if (n === 1) step1Card.classList.remove("d-none");
+    if (n === 2) step2Card.classList.remove("d-none");
+    if (n === 3) step3Card.classList.remove("d-none");
+    refreshStepNav(n);
+}
+
+function markStepDone(n) {
+    if (n > completedSteps) completedSteps = n;
+}
+
+// Render the step strip: finished steps become clickable links back.
+function refreshStepNav(current) {
+    const icons = {
+        1: ["stepIndicator1", "1. Upload ID"],
+        2: ["stepIndicator2", "2. Face Capture"],
+        3: ["stepIndicator3", "3. Review Info"],
+    };
+    for (const n of [1, 2, 3]) {
+        const el = document.getElementById(icons[n][0]);
+        const label = icons[n][1];
+        const done = n <= completedSteps;
+        const isCurrent = n === current;
+        if (done) {
+            el.className = "flex-fill";
+            el.innerHTML =
+                '<i class="bi bi-' + n + '-circle-fill text-success"></i><br>' +
+                '<strong>' + label + '</strong>';
+            // Completed steps are clickable to jump back (not the current one)
+            if (done && !isCurrent) {
+                el.style.cursor = "pointer";
+                el.onclick = function () {
+                    if (n === 1) goToStep(1);
+                    if (n === 2 && completedSteps >= 2) goToStep(2);
+                    if (n === 3 && completedSteps >= 3) goToStep(3);
+                };
+            } else {
+                el.style.cursor = "default";
+                el.onclick = null;
+            }
+        } else {
+            el.className = "flex-fill text-muted";
+            el.innerHTML = '<i class="bi bi-' + n + '-circle"></i><br>' + label;
+            el.style.cursor = "default";
+            el.onclick = null;
+        }
+    }
+}
+
+// Back buttons
+function backToStep(n) {
+    if (n === 2 && stream) {
+        // stop the camera when leaving the capture step
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        stream = null;
+        startCamBtn.disabled = false;
+        captureBtn.disabled = true;
+    }
+    goToStep(n);
+}
+
+document.getElementById("step1BackBtn").addEventListener("click", function () {
+    goToStep(1);
+});
+document.getElementById("step2BackBtn").addEventListener("click", function () {
+    backToStep(1);
+});
+document.getElementById("step3BackBtn").addEventListener("click", function () {
+    backToStep(2);
+});
+
+// ===== STEP 1: submit the ID for OCR scanning =====
+idForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+
+    scanBtn.disabled = true;
+    scanSpinner.classList.remove("d-none");
+    idScanStatus.classList.add("d-none");
+
+    const formData = new FormData(idForm);
+    try {
+        const response = await fetch("{{ url_for('verify.upload_id') }}", {
+            method: "POST",
+            body: formData,
+            headers: { "X-CSRFToken": csrfToken },
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+            showStatus(idScanStatus, "warning", data.error || "Scanning failed. Please submit the ID image again.");
+            idRetryBtn.classList.remove("d-none");
+            return;
+        }
+
+        currentAttempt = data.attempt;
+        showStatus(idScanStatus, "success", data.message);
+        idPreview.src = URL.createObjectURL(formData.get("id_document"));
+        idPreviewWrap.classList.remove("d-none");
+        document.getElementById("step1BackWrap").classList.remove("d-none");
+        idRetryBtn.classList.remove("d-none");
+        scanBtn.classList.add("d-none");
+        markStepDone(1);
+        startFaceStep();
+    } catch (error) {
+        showStatus(idScanStatus, "danger", "Something went wrong. Please try again.");
+    } finally {
+        scanBtn.disabled = false;
+        scanSpinner.classList.add("d-none");
+    }
+});
+
+idRetryBtn.addEventListener("click", function () {
+    idScanStatus.classList.add("d-none");
+    idPreviewWrap.classList.add("d-none");
+    idRetryBtn.classList.add("d-none");
+    scanBtn.classList.remove("d-none");
+});
+
+// ===== STEP 2: face capture =====
+function startFaceStep() {
+    goToStep(2);
+}
+
+startCamBtn.addEventListener("click", async function () {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 640, height: 480 },
+        });
+        video.srcObject = stream;
+        captureBtn.disabled = false;
+        startCamBtn.disabled = true;
+    } catch (error) {
+        showStatus(faceStatus, "danger", "Unable to access the camera. Please allow camera access.");
+    }
+});
+
+captureBtn.addEventListener("click", async function () {
+    captureBtn.disabled = true;
+    faceStatus.classList.add("d-none");
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    const imageData = canvas.toDataURL("image/jpeg", 0.9);
+
+    try {
+        const body = new URLSearchParams();
+        body.append("image", imageData);
+        const response = await fetch("{{ url_for('verify.capture_face') }}", {
+            method: "POST",
+            body: body,
+            headers: { "X-CSRFToken": csrfToken },
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+            showStatus(faceStatus, "warning", data.error || "Capture failed. Please try again.");
+            faceRetryBtn.classList.remove("d-none");
+            return;
+        }
+
+        if (!data.matched) {
+            showStatus(faceStatus, "warning", data.message);
+            faceRetryBtn.classList.remove("d-none");
+            return;
+        }
+
+        showStatus(faceStatus, "success", data.message);
+        markStepDone(2);
+        startInfoStep();
+    } catch (error) {
+        showStatus(faceStatus, "danger", "Something went wrong. Please try again.");
+    } finally {
+        captureBtn.disabled = false;
+    }
+});
+
+faceRetryBtn.addEventListener("click", function () {
+    faceStatus.classList.add("d-none");
+    faceRetryBtn.classList.add("d-none");
+});
+
+// ===== STEP 3: personal information review =====
+function startInfoStep() {
+    goToStep(3);
+    markStepDone(2);
+
+    infoName.value = currentAttempt.full_name || "";
+    infoDob.value = currentAttempt.date_of_birth || "";
+    infoAddress.value = currentAttempt.address || "";
+    infoIdNumber.value = currentAttempt.id_number || "";
+    updateAge();
+}
+
+function updateAge() {
+    const dob = infoDob.value.trim();
+    const match = dob.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+    if (!match) {
+        infoAge.value = "";
+        return;
+    }
+    const month = parseInt(match[1], 10) - 1;
+    const day = parseInt(match[2], 10);
+    const year = parseInt(match[3], 10);
+    const dobDate = new Date(year, month, day);
+    if (isNaN(dobDate.getTime())) {
+        infoAge.value = "";
+        return;
+    }
+    const today = new Date();
+    let age = today.getFullYear() - year;
+    const beforeBirthday =
+        today.getMonth() < month ||
+        (today.getMonth() === month && today.getDate() < day);
+    if (beforeBirthday) age -= 1;
+    infoAge.value = age >= 0 && age < 130 ? age : "";
+}
+
+infoDob.addEventListener("input", updateAge);
+
+infoForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    infoForm.submit();
+});
+
+// Resume from step 2 if the server said an attempt already exists
+{% if attempt and attempt.id_scanned and not attempt.face_matched %}
+currentAttempt = {{ attempt_data | tojson }};
+markStepDone(1);
+startFaceStep();
+{% elif attempt and attempt.face_matched and attempt.result == 'pending' %}
+currentAttempt = {{ attempt_data | tojson }};
+markStepDone(2);
+startInfoStep();
+{% else %}
+goToStep(1);
+{% endif %}
+</script>
+
+{% endblock %}

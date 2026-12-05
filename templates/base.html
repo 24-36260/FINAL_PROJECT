@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <!-- Mobile-friendly viewport -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- PWA: green theme + installable app manifest -->
+    <meta name="theme-color" content="#145c2c" />
+    <link
+    rel="manifest"
+    href="{{ url_for('static', filename='manifest.json') }}"
+    />
+
+    <title>{% block title %}WORKFLOW Management System{% endblock %}</title>
+
+    <!-- Social sharing: make shared links show a nice preview card -->
+    <meta property="og:type" content="website" />
+    <meta
+    property="og:site_name"
+    content="JERGA WORKFLOW Management System"
+    />
+    <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}" />
+    <meta
+    property="og:description"
+    content="JERGA Builders — Employee Request and Approval Management System. Submit, track, and approve requests online."
+    />
+    <meta
+    property="og:image"
+    content="{{ (request.url_root.rstrip('/') + url_for('static', filename='img/JERGA.jpg')) }}"
+    />
+    <meta property="og:url" content="{{ request.url_root.rstrip('/') }}" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="{% block tw_title %}{{ self.title() }}{% endblock %}" />
+    <meta
+    name="twitter:description"
+    content="JERGA Builders — Employee Request and Approval Management System."
+    />
+    <meta
+    name="twitter:image"
+    content="{{ (request.url_root.rstrip('/') + url_for('static', filename='img/JERGA.jpg')) }}"
+    />
+
+    <!-- Logo in the browser tab -->
+    <link
+    rel="icon"
+    type="image/jpeg"
+    href="{{ url_for('static', filename='img/JERGA.jpg') }}"
+    />
+
+    <!-- Bootstrap served locally so the site works offline -->
+    <link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}"
+    />
+    <link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}"
+    />
+    <link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/style.css') }}"
+    />
+</head>
+
+<body class="{% if current_user.is_authenticated %}with-sidebar{% endif %}">
+    {% if current_user.is_authenticated %}
+
+    <!-- ===== Sidebar (dark green vertical navigation) ===== -->
+    <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+        <img
+        src="{{ url_for('static', filename='img/JERGA.jpg') }}"
+        alt="JERGA WORKFLOW logo"
+        class="sidebar-logo"
+        width="40"
+        height="40"
+        />
+        <div class="sidebar-brand-text">
+        <span class="brand-name">WORKFLOW</span>
+        <small>JERGA Builders</small>
+        </div>
+    </div>
+
+    <nav class="sidebar-nav">
+        <div class="sidebar-section">Main</div>
+
+        <a
+        href="{{ url_for('auth.dashboard') }}"
+        class="sidebar-link {% if request.endpoint == 'auth.dashboard' %}active{% endif %}"
+        >
+        <i class="bi bi-grid-fill sb-icon"></i> Dashboard
+        </a>
+
+        {% if current_user.role in ["admin", "hr"] %}
+        <a
+        href="{{ url_for('employees.list_employees') }}"
+        class="sidebar-link {% if request.endpoint and request.endpoint.startswith('employees') %}active{% endif %}"
+        >
+        <i class="bi bi-people-fill sb-icon"></i> Employees
+        </a>
+        {% endif %}
+
+        <a
+        href="{{ url_for('requests.list_requests') }}"
+        class="sidebar-link {% if request.endpoint and request.endpoint.startswith('requests') %}active{% endif %}"
+        >
+        <i class="bi bi-clipboard-data-fill sb-icon"></i> Requests
+        </a>
+
+        <a
+          href="{{ url_for('notifications.list_notifications') }}"
+          class="sidebar-link {% if request.endpoint and request.endpoint.startswith('notifications') %}active{% endif %}"
+        >
+          <i class="bi bi-bell-fill sb-icon"></i> Notifications {% if
+          unread_notification_count > 0 %}
+          <span class="sidebar-badge ms-auto"
+            >{{ unread_notification_count }}</span
+          >
+          {% endif %}
+        </a>
+
+        {% if current_user.role == "admin" %}
+        <a
+          href="{{ url_for('biometrics.admin_verifications') }}"
+          class="sidebar-link {% if request.endpoint == 'biometrics.admin_verifications' %}active{% endif %}"
+        >
+          <i class="bi bi-person-badge-fill sb-icon"></i> ID Verifications
+        </a>
+        {% endif %}
+
+        <div class="sidebar-section">Account</div>
+
+        <a
+          href="{{ url_for('biometrics.enroll') }}"
+          class="sidebar-link {% if request.endpoint == 'biometrics.enroll' %}active{% endif %}"
+          title="Face ID settings"
+        >
+          <i class="bi bi-person-bounding-box sb-icon"></i> Face ID
+        </a>
+
+        <a
+          href="{{ url_for('verify.start') }}"
+          class="sidebar-link {% if request.endpoint and request.endpoint.startswith('verify') %}active{% endif %}"
+          title="Identity verification: ID scan + face matching"
+        >
+          <i class="bi bi-person-vcard sb-icon"></i>
+          {% if current_user.identity_verified %} Identity Verified
+          {% else %} Identity Verification {% endif %}
+        </a>
+
+        <a
+          href="{{ url_for('account.change_password') }}"
+          class="sidebar-link {% if request.endpoint == 'account.change_password' %}active{% endif %}"
+          title="Change password"
+        >
+          <i class="bi bi-key-fill sb-icon"></i> Change Password
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <div class="avatar">{{ current_user.username|first|upper }}</div>
+          <div class="sidebar-user-info">
+            <div class="fw-semibold">{{ current_user.username }}</div>
+            <small class="text-white-50">{{ current_user.role|title }}</small>
+          </div>
+        </div>
+        <a
+          href="{{ url_for('auth.logout') }}"
+          class="sidebar-logout w-100 mt-3"
+          type="button"
+        >
+          <i class="bi bi-box-arrow-right me-2"></i>Logout
+        </a>
+      </div>
+    </aside>
+
+    <!-- ===== Top navigation bar (search, bell, profile) ===== -->
+    <header class="topbar">
+      <button
+        class="btn topbar-menu-btn d-lg-none"
+        id="sidebarToggle"
+        type="button"
+      >
+        <i class="bi bi-list"></i>
+      </button>
+
+      <form
+        class="topbar-search"
+        id="topbarSearchForm"
+        method="GET"
+        action="{{ url_for('requests.list_requests') }}"
+        role="search"
+        data-dashboard-url="{{ url_for('auth.dashboard') }}"
+        data-requests-url="{{ url_for('requests.list_requests') }}"
+        data-notifications-url="{{ url_for('notifications.list_notifications') }}"
+        data-password-url="{{ url_for('account.change_password') }}"
+        {% if current_user.role in ["admin", "hr"] %}data-employees-url="{{ url_for('employees.list_employees') }}"{% endif %}
+        {% if current_user.role == "admin" %}data-verifications-url="{{ url_for('biometrics.admin_verifications') }}"{% endif %}
+        data-face-id-url="{{ url_for('biometrics.enroll') }}"
+      >
+        <i class="bi bi-search"></i>
+        <input
+          type="search"
+          name="q"
+          value="{{ request.args.get('q', '') }}"
+          placeholder="Search pages or requests..."
+          aria-label="Search pages or requests"
+        />
+      </form>
+
+      <div class="topbar-actions">
+        <a
+          href="{{ url_for('notifications.list_notifications') }}"
+          class="topbar-bell"
+          title="Notifications"
+        >
+          <i class="bi bi-bell"></i>
+          {% if unread_notification_count > 0 %}
+          <span class="topbar-bell-badge">{{ unread_notification_count }}</span>
+          {% endif %}
+        </a>
+
+        <div class="dropdown">
+          <button
+            class="topbar-profile"
+            type="button"
+            data-bs-toggle="dropdown"
+            data-bs-display="static"
+            aria-expanded="false"
+          >
+            <span class="avatar avatar-sm"
+              >{{ current_user.username|first|upper }}</span
+            >
+            <span class="topbar-name d-none d-sm-inline"
+              >{{ current_user.username }}</span
+            >
+            <i class="bi bi-chevron-down d-none d-sm-inline"></i>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end topbar-dropdown">
+            <li class="px-3 py-2">
+              <div class="fw-semibold">{{ current_user.username }}</div>
+              <small class="text-muted">{{ current_user.email }}</small>
+              <div>
+                <span class="badge role-badge"
+                  >{{ current_user.role|title }}</span
+                >
+              </div>
+            </li>
+            <li><hr class="dropdown-divider" /></li>
+            <li>
+              <a
+                class="dropdown-item text-danger"
+                href="{{ url_for('auth.logout') }}"
+              >
+                <i class="bi bi-box-arrow-right me-2"></i>Logout
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile backdrop for the sidebar -->
+    {% endif %}
+
+    <main class="app-main">
+      {% with messages = get_flashed_messages(with_categories=true) %} {% if
+      messages %} {% for category, message in messages %}
+      <div
+        class="flash-data"
+        data-category="{{ category }}"
+        data-message="{{ message }}"
+      ></div>
+      {% endfor %} {% endif %} {% endwith %} {% block content %}{% endblock %}
+    </main>
+
+    <footer class="text-center py-3 text-muted app-footer">
+      <small>
+        &copy; 2026 JERGA Builders and Construction Supply. WORKFLOW Management
+        System.
+      </small>
+    </footer>
+
+    <!-- Local libraries so the site works offline -->
+    <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/sweetalert2.all.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  </body>
+</html>

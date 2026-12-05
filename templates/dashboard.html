@@ -1,0 +1,659 @@
+{% extends "base.html" %} {% block title %}Dashboard | WORKFLOW{% endblock %} {%
+block content %}
+<div class="container-fluid px-3 px-lg-4 py-4">
+  <!-- ===== Welcome banner ===== -->
+  <section class="welcome-banner mb-4">
+    <div class="welcome-overlay"></div>
+    <div class="welcome-content d-flex align-items-center gap-3 flex-wrap">
+      <img
+        src="{{ url_for('static', filename='img/JERGA.jpg') }}"
+        alt="JERGA logo"
+        class="welcome-logo"
+        width="64"
+        height="64"
+      />
+      <div class="flex-grow-1">
+        <h1 class="welcome-title mb-1">Welcome, {{ user.username }}!</h1>
+        <p class="welcome-subtitle mb-0">
+          Here's what's happening with your requests.
+        </p>
+      </div>
+      <div class="welcome-role">
+        <span class="badge role-badge">{{ user.role|title }}</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="row g-4">
+    <!-- ===== Main column ===== -->
+    <div class="col-lg-8">
+      <!-- Summary stat cards (4 even columns) -->
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+          <div class="card stat-card">
+            <div class="card-body d-flex align-items-center gap-3">
+              <div class="stat-icon stat-icon-total">
+                <i class="bi bi-clipboard-data"></i>
+              </div>
+              <div>
+                <div class="stat-value">{{ stats.total }}</div>
+        <div class="stat-label">{{ 'Total Requests' if is_admin else 'My Requests' }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card stat-card">
+            <div class="card-body d-flex align-items-center gap-3">
+              <div class="stat-icon stat-icon-pending">
+                <i class="bi bi-hourglass-split"></i>
+              </div>
+              <div>
+                <div class="stat-value">{{ stats.pending }}</div>
+                <div class="stat-label">Pending</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card stat-card">
+            <div class="card-body d-flex align-items-center gap-3">
+              <div class="stat-icon stat-icon-approved">
+                <i class="bi bi-check2-circle"></i>
+              </div>
+              <div>
+                <div class="stat-value">{{ stats.approved }}</div>
+                <div class="stat-label">Approved</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card stat-card">
+            <div class="card-body d-flex align-items-center gap-3">
+              <div class="stat-icon stat-icon-rejected">
+                <i class="bi bi-x-circle"></i>
+              </div>
+              <div>
+                <div class="stat-value">{{ stats.rejected }}</div>
+                <div class="stat-label">Rejected</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Request overview chart -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <div
+            class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"
+          >
+            <h5 class="panel-title mb-0">Request Overview</h5>
+            <div
+              class="btn-group btn-group-sm"
+              role="group"
+              aria-label="Chart range"
+            >
+              <button
+                type="button"
+                class="btn btn-range"
+                id="range6"
+                data-range="6"
+              >
+                Last 6 Months
+              </button>
+              <button
+                type="button"
+                class="btn btn-range active"
+                id="range12"
+                data-range="12"
+              >
+                Last 12 Months
+              </button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="requestChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      {% if is_admin %}
+      <!-- Pending approvals (Admin/HR only) -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <div
+            class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"
+          >
+            <h5 class="panel-title mb-0">Pending Approvals</h5>
+            <a
+              href="{{ url_for('requests.list_requests') }}"
+              class="view-all-link"
+            >
+              View All <i class="bi bi-arrow-right"></i>
+            </a>
+          </div>
+
+          {% if pending_approvals %}
+          <div class="table-responsive">
+            <table class="table table-hover align-middle recent-table">
+              <thead>
+                <tr>
+                  <th>Reference No.</th>
+                  <th>Employee</th>
+                  <th>Type</th>
+                  <th>Submitted</th>
+                  <th class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in pending_approvals %}
+                <tr>
+                  <td class="fw-semibold">{{ item.reference_number }}</td>
+                  <td>{{ item.employee.full_name }}</td>
+                  <td>{{ item.request_type }}</td>
+                  <td>
+                    {{ item.submitted_at.strftime('%b %d, %Y') if
+                    item.submitted_at else 'N/A' }}
+                  </td>
+                  <td class="text-end">
+                    <a
+                      href="{{ url_for('requests.view_request', request_id=item.id) }}"
+                      class="btn btn-sm btn-success"
+                    >
+                      Review
+                    </a>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="text-center py-4">
+            <i class="bi bi-check2-circle fs-1 text-success d-block mb-2"></i>
+            <p class="text-muted mb-0">No requests waiting for review.</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Requests by category (Admin/HR only) -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <h5 class="panel-title mb-3">Requests by Category</h5>
+
+          {% if category_counts %}
+          {% for category, count in category_counts %}
+          {% set pct = (count / stats.total * 100) | round(0) | int if stats.total else 0 %}
+          <div class="mb-3">
+            <div
+              class="d-flex justify-content-between small mb-1"
+            >
+              <span class="fw-semibold">{{ category }}</span>
+              <span class="text-muted">{{ count }} request{{ 's' if count != 1 }} ({{ pct }}%)</span>
+            </div>
+            <div class="progress" style="height: 8px">
+              <div
+                class="progress-bar bg-success"
+                style="width: {{ pct }}%"
+              ></div>
+            </div>
+          </div>
+          {% endfor %}
+          {% else %}
+          <p class="text-muted mb-0">No request records yet.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Recent requests table -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <div
+            class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"
+          >
+            <h5 class="panel-title mb-0">{{ 'All Requests' if is_admin else 'Recent Requests' }}</h5>
+            <a
+              href="{{ url_for('requests.list_requests') }}"
+              class="view-all-link"
+            >
+              View All <i class="bi bi-arrow-right"></i>
+            </a>
+          </div>
+
+          {% if recent_requests %}
+          <div class="table-responsive">
+            <table class="table table-hover align-middle recent-table">
+              <thead>
+                <tr>
+                  <th>Request ID</th>
+                  <th>Category</th>
+                  <th>Date Submitted</th>
+                  <th>Status</th>
+                  <th class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in recent_requests %}
+                <tr>
+                  <td class="fw-semibold">{{ item.reference_number }}</td>
+                  <td>{{ item.request_type }}</td>
+                  <td>
+                    {{ item.submitted_at.strftime('%b %d, %Y') if
+                    item.submitted_at else 'N/A' }}
+                  </td>
+                  <td>
+                    {% if item.status == "Pending" %}
+                    <span class="badge status-badge status-pending"
+                      >Pending</span
+                    >
+                    {% elif item.status == "Approved" %}
+                    <span class="badge status-badge status-approved"
+                      >Approved</span
+                    >
+                    {% elif item.status == "Rejected" %}
+                    <span class="badge status-badge status-rejected"
+                      >Rejected</span
+                    >
+                    {% else %}
+                    <span class="badge status-badge status-pending"
+                      >{{ item.status }}</span
+                    >
+                    {% endif %}
+                  </td>
+                  <td class="text-end">
+                    <a
+                      href="{{ url_for('requests.view_request', request_id=item.id) }}"
+                      class="btn btn-sm btn-outline-success"
+                    >
+                      View Details
+                    </a>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="text-center py-4">
+            <i class="bi bi-inbox fs-1 text-muted d-block mb-2"></i>
+            <p class="text-muted mb-0">No requests submitted yet.</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Account information -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <h5 class="panel-title mb-3">Account Information</h5>
+
+          <div class="row">
+            <div class="col-md-6">
+              <div class="account-row">
+                <div class="account-item">
+                  <i class="bi bi-person"></i>
+                  <div>
+                    <small>Username</small><span>{{ user.username }}</span>
+                  </div>
+                </div>
+                <div class="account-item">
+                  <i class="bi bi-envelope"></i>
+                  <div><small>Email</small><span>{{ user.email }}</span></div>
+                </div>
+                <div class="account-item">
+                  <i class="bi bi-shield-check"></i>
+                  <div>
+                    <small>Role</small
+                    ><span
+                      ><span class="badge role-badge"
+                        >{{ user.role|title }}</span
+                      ></span
+                    >
+                  </div>
+                </div>
+                <div class="account-item">
+                  <i class="bi bi-toggle-on"></i>
+                  <div>
+                    <small>Account Status</small
+                    ><span
+                      ><span class="badge status-badge status-approved"
+                        >Active</span
+                      ></span
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="account-row">
+                <div class="account-item">
+                  <i class="bi bi-person-bounding-box"></i>
+                  <div>
+                    <small>Face ID</small
+                    ><span>
+                      {% if current_user.face_encoding %}
+                      <span class="badge status-badge status-approved"
+                        >Enrolled</span
+                      >
+                      {% else %}
+                      <span class="badge status-badge status-muted"
+                        >Not enrolled</span
+                      >
+                      {% endif %}
+                    </span>
+                  </div>
+                </div>
+                <div class="account-item">
+                  <i class="bi bi-person-vcard"></i>
+                  <div>
+                    <small>Valid ID</small
+                    ><span>
+                      {% if current_user.identity_verified %}
+                      <span class="badge status-badge status-approved"
+                        >Verified</span
+                      >
+                      {% elif current_user.id_document %}
+                      <span class="badge status-badge status-pending"
+                        >Pending</span
+                      >
+                      {% else %}
+                      <span class="badge status-badge status-muted"
+                        >Not submitted</span
+                      >
+                      {% endif %}
+                    </span>
+                  </div>
+                </div>
+                <div class="account-item">
+                  <i class="bi bi-briefcase"></i>
+                  <div>
+                    <small>Employee Profile</small
+                    ><span>
+                      {% if current_user.employee %}
+                      <span class="badge status-badge status-approved"
+                        >Linked</span
+                      >
+                      {% else %}
+                      <span class="badge status-badge status-muted"
+                        >Not linked</span
+                      >
+                      {% endif %}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      {% if is_admin and user.role == "admin" %}
+      <!-- Password reset assistance (admin only, unchanged) -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <h5 class="panel-title mb-3">Password Reset Assistance</h5>
+          <p class="text-muted small mb-3">
+            Issue a 6-digit reset code for a user who forgot their password.
+          </p>
+
+          {% if pending_reset_users %}
+          <div class="mb-3">
+            <h6 class="fw-semibold mb-2">
+              <i class="bi bi-bell-fill text-warning me-1"></i>
+              Users asking for a reset code
+            </h6>
+            <ul class="list-group list-group-flush">
+              {% for pending_user in pending_reset_users %}
+              <li class="list-group-item px-0">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                  <div>
+                    <strong>{{ pending_user.username }}</strong>
+                    <small class="text-muted d-block">{{ pending_user.email }}</small>
+                  </div>
+                  <button type="button"
+                          class="btn btn-sm btn-success"
+                          data-bs-toggle="collapse"
+                          data-bs-target="#reset-{{ pending_user.id }}">
+                    <i class="bi bi-key-fill me-1"></i> Reset Password
+                  </button>
+                </div>
+
+                <!-- Inline form: admin sets the new password directly -->
+                <form class="collapse mt-2"
+                      id="reset-{{ pending_user.id }}"
+                      method="POST"
+                      action="{{ url_for('auth.admin_reset_password') }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <input type="hidden" name="username" value="{{ pending_user.username }}" />
+                  <div class="row g-2">
+                    <div class="col-md-5">
+                      <input type="password" name="new_password" class="form-control"
+                             placeholder="New password (min 8 chars)" minlength="8" required />
+                    </div>
+                    <div class="col-md-5">
+                      <input type="password" name="confirm_password" class="form-control"
+                             placeholder="Confirm new password" minlength="8" required />
+                    </div>
+                    <div class="col-md-2 d-grid">
+                      <button type="submit" class="btn btn-success"
+                              data-confirm="Reset the password for {{ pending_user.username }}?">
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+
+          <form
+            method="POST"
+            action="{{ url_for('auth.admin_issue_reset_code') }}"
+            class="d-flex flex-wrap gap-2"
+          >
+            <input
+              type="text"
+              name="username"
+              class="form-control"
+              placeholder="Username"
+              required
+            />
+            <button type="submit" class="btn btn-success text-nowrap">
+              <i class="bi bi-shield-lock me-1"></i> Issue Code
+            </button>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          </form>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ===== Right rail ===== -->
+    <div class="col-lg-4">
+      {% if is_admin %}
+      <!-- Records summary (Admin/HR only) -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <h5 class="panel-title mb-3">Records Summary</h5>
+          <div class="account-item">
+            <i class="bi bi-people"></i>
+            <div><small>Employee Profiles</small><span>{{ employee_count }}</span></div>
+          </div>
+          <div class="account-item">
+            <i class="bi bi-hourglass-split"></i>
+            <div><small>Awaiting Review</small><span>{{ stats.pending }}</span></div>
+          </div>
+          <div class="account-item">
+            <i class="bi bi-journal-text"></i>
+            <div><small>Total Records</small><span>{{ stats.total }}</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Monthly report (Admin/HR only) -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <h5 class="panel-title mb-3">Monthly Report</h5>
+
+          {% if monthly_report %}
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th class="text-center">Submitted</th>
+                  <th class="text-center">Approved</th>
+                  <th class="text-center">Rejected</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in monthly_report %}
+                <tr>
+                  <td class="fw-semibold">{{ row.month }}</td>
+                  <td class="text-center">{{ row.total }}</td>
+                  <td class="text-center text-success">{{ row.approved }}</td>
+                  <td class="text-center text-danger">{{ row.rejected }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <p class="text-muted mb-0">No request records yet.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Quick actions -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <h5 class="panel-title mb-3">Quick Actions</h5>
+
+          {% if not is_admin %}
+          <a
+            href="{{ url_for('requests.create_request') }}"
+            class="quick-action primary"
+          >
+            <span class="qa-icon"><i class="bi bi-plus-circle"></i></span>
+            <span class="qa-text">
+              <strong>Submit a Request</strong>
+              <small>Leave, schedule change, equipment, supplies…</small>
+            </span>
+          </a>
+
+          <a
+            href="{{ url_for('requests.list_requests') }}"
+            class="quick-action secondary"
+          >
+            <span class="qa-icon"><i class="bi bi-search"></i></span>
+            <span class="qa-text">
+              <strong>Track My Request</strong>
+              <small>See status of your submissions</small>
+            </span>
+          </a>
+          {% endif %}
+
+          <a
+            href="{{ url_for('notifications.list_notifications') }}"
+            class="quick-action secondary"
+          >
+            <span class="qa-icon">
+              <i class="bi bi-bell"></i>
+              {% if unread_notification_count > 0 %}
+              <span class="qa-badge">{{ unread_notification_count }}</span>
+              {% endif %}
+            </span>
+            <span class="qa-text">
+              <strong>View Notifications</strong>
+              <small>Updates on your requests</small>
+            </span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Notifications panel -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="panel-title mb-0">Notifications</h5>
+            <a
+              href="{{ url_for('notifications.list_notifications') }}"
+              class="view-all-link"
+            >
+              View All <i class="bi bi-arrow-right"></i>
+            </a>
+          </div>
+
+          {% if recent_notifications %}
+          <ul class="notif-list list-unstyled mb-0">
+            {% for notification in recent_notifications %}
+            <li
+              class="notif-item {% if not notification.is_read %}unread{% endif %} {% if notification.notification_type == 'Account' %}notif-account{% endif %}"
+            >
+              {% if notification.notification_type == 'Account' %}<span class="notif-account-icon"><i class="bi bi-person-check-fill"></i></span>{% endif %}
+              <span
+                class="notif-dot {% if not notification.is_read %}active{% endif %}"
+              ></span>
+              <div class="notif-body">
+                <div class="notif-title">{{ notification.title }}</div>
+                <div class="notif-message">{{ notification.message }}</div>
+                <div class="notif-meta">
+                  <i class="bi bi-clock me-1"></i>
+                  {{ notification.created_at.strftime('%b %d, %Y %I:%M %p') if
+                  notification.created_at else 'N/A' }}
+                </div>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="text-center py-4">
+            <i class="bi bi-bell-slash fs-1 text-muted d-block mb-2"></i>
+            <p class="text-muted mb-0">No notifications yet.</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- System information (kept from the previous design) -->
+      <div class="card panel-card mb-4">
+        <div class="card-body">
+          <h5 class="panel-title mb-3">System Information</h5>
+          <div class="account-item">
+            <i class="bi bi-hdd-rack"></i>
+            <div><small>System</small><span>WORKFLOW</span></div>
+          </div>
+          <div class="account-item">
+            <i class="bi bi-building"></i>
+            <div>
+              <small>Organization</small
+              ><span>JERGA Builders and Construction Supply</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Data injected from the backend (real records).
+  const CHART = {
+    labels12: {{ chart_labels | tojson }},
+    data12: {{ chart_data | tojson }},
+    labels6: {{ chart_6_labels | tojson }},
+    data6: {{ chart_6_data | tojson }},
+  };
+</script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+
+{% endblock %}
